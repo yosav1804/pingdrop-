@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>PingDrop</title>
+  <style>
+    :root {
+      --bg: #0b0d12; --panel: #141821; --panel-2: #1c2230; --line: #283042;
+      --text: #eef2f7; --muted: #8b95a7; --accent: #4f8cff; --ok: #22c55e; --danger: #ef4444;
+      --garland: transparent;
+    }
+    html[data-theme="light"] {
+      --bg: #f3f5f9; --panel: #ffffff; --panel-2: #eef2f7; --line: #d4dce8;
+      --text: #111827; --muted: #5b6577; --accent: #2563eb; --ok: #16a34a; --danger: #dc2626;
+      --garland: transparent;
+    }
+    html[data-theme="xmas"] {
+      --bg: #09131c; --panel: #10202e; --panel-2: #183044; --line: #284b66;
+      --text: #f2f8ff; --muted: #9bc0d8; --accent: #22c55e; --ok: #4ade80; --danger: #f43f5e;
+      --garland: repeating-linear-gradient(90deg,#ef4444 0 12px,#facc15 12px 24px,#22c55e 24px 36px,#38bdf8 36px 48px);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; overflow-x: hidden; }
+    #snowCanvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 15; display: none; }
+    html[data-theme="xmas"] #snowCanvas { display: block; }
+    .app { position: relative; z-index: 1; min-height: 100%; display: flex; flex-direction: column; padding: calc(12px + env(safe-area-inset-top)) 12px calc(88px + env(safe-area-inset-bottom)); gap: 12px; }
+    .topbar { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 14px; }
+    .topbar::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--garland); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+    .dot.live { background: var(--ok); }
+    .dot.busy { background: var(--accent); }
+    .meta { display: flex; align-items: center; gap: 8px; }
+    .pill { font-size: 12px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); padding: 5px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+    .icon-btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .connect-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
+    .connect-card.collapsed { display: none; }
+    input, select { width: 100%; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 14px; outline: none; }
+    .toast { display: none; padding: 10px 12px; border-radius: 12px; font-size: 13px; background: rgba(239,68,68,.14); border: 1px solid rgba(239,68,68,.45); color: #fecaca; }
+    .toast.show { display: block; }
+    .grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; align-content: start; }
+    .empty { grid-column: 1 / -1; min-height: 46vh; border: 1px dashed var(--line); border-radius: 20px; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--muted); }
+    .tile { position: relative; background: #05070b; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; aspect-ratio: 3 / 4; min-height: 210px; }
+    .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tile.local video { transform: scaleX(-1); }
+    .tag { position: absolute; left: 10px; bottom: 10px; background: rgba(11,13,18,.78); color: #eef2f7; padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .side-fab { position: fixed; right: 0; top: 42%; transform: translateY(-50%); z-index: 25; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-right: 0; border-radius: 14px 0 0 14px; padding: 12px 10px; font-size: 13px; font-weight: 700; cursor: pointer; writing-mode: vertical-rl; }
+    .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 30; display: none; }
+    .backdrop.open { display: block; }
+    .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); background: var(--panel); border-left: 1px solid var(--line); z-index: 35; padding: calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; transform: translateX(100%); transition: transform .2s ease; overflow-y: auto; }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 16px; }
+    .setting-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
+    .setting-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; }
+    .toggle-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+    .hint { font-size: 12px; color: var(--muted); line-height: 1.4; }
+    .dock { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 20px; padding: 10px; display: grid; grid-template-columns: 1fr 1fr 1.35fr; gap: 8px; z-index: 20; }
+    .btn { border: 0; border-radius: 14px; padding: 13px 10px; font-size: 14px; font-weight: 700; cursor: pointer; background: var(--panel-2); color: var(--text); }
+    .btn:disabled { opacity: .42; cursor: not-allowed; }
+    .btn.off { background: rgba(239,68,68,.2); color: #fecaca; border: 1px solid rgba(239,68,68,.45); }
+    .btn.join { background: var(--accent); color: #fff; }
+    .btn.leave { background: var(--danger); color: #fff; }
+  </style>
+</head>
+<body>
+  <canvas id="snowCanvas"></canvas>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><span id="dot" class="dot"></span><span>PingDrop</span></div>
+      <div class="meta">
+        <span id="resPill" class="pill">720p</span>
+        <span id="timer" class="pill">00:00</span>
+        <button id="togglePanel" class="icon-btn" type="button">Сервер</button>
+      </div>
+    </header>
+    <section id="connectCard" class="connect-card">
+      <input id="wsUrl" placeholder="wss://your-project.livekit.cloud" autocomplete="off" />
+      <input id="token" placeholder="JWT token комнаты" autocomplete="off" />
+    </section>
+    <div id="toast" class="toast"></div>
+    <main id="grid" class="grid">
+      <div id="empty" class="empty"><div><div style="font-weight:700;color:var(--text);margin-bottom:6px;">Комната не активна</div><div>Вставь <code>wss://</code> и токен в блоке «Сервер» и жми «Войти».</div></div></div>
+    </main>
+  </div>
+  <button id="sideMenuBtn" class="side-fab" type="button">КАМЕРА / ШУМ</button>
+  <div id="backdrop" class="backdrop"></div>
+  <aside id="drawer" class="drawer">
+    <div class="drawer-head"><span>Настройки</span><button id="closeDrawer" class="icon-btn" type="button">✕</button></div>
+    <div class="setting-box">
+      <label class="setting-label" for="themeSelect">Тема</label>
+      <select id="themeSelect">
+        <option value="dark">Тёмная (база)</option>
+        <option value="light">Светлая</option>
+        <option value="xmas">Новогодняя (ивент)</option>
+      </select>
+    </div>
+    <div class="setting-box">
+      <label class="setting-label" for="qualitySelect">Качество камеры</label>
+      <select id="qualitySelect">
+        <option value="low">Низкое — 320×180 @ 15fps</option>
+        <option value="sd">Среднее — 640×360 @ 24fps</option>
+        <option value="hd" selected>HD — 1280×720 @ 30fps</option>
+        <option value="fhd">Full HD — 1920×1080 @ 30fps</option>
+      </select>
+      <div id="actualRes" class="hint">Факт: ожидание камеры</div>
+    </div>
+    <div class="setting-box">
+      <label class="toggle-row"><span>Шумоподавление (NS+AEC+AGC)</span><input id="nsToggle" type="checkbox" checked /></label>
+    </div>
+  </aside>
+  <nav class="dock">
+    <button id="camBtn" class="btn" type="button" disabled>Камера</button>
+    <button id="micBtn" class="btn" type="button" disabled>Мик</button>
+    <button id="joinBtn" class="btn join" type="button">Войти</button>
+  </nav>
+  <script type="module">
+    import { Room, RoomEvent, Track, VideoPresets } from 'https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.esm.mjs';
+    const QUALITY_MAP = {
+      low: { label: '180p', preset: VideoPresets.h180, height: 180, frameRate: 15 },
+      sd:  { label: '360p', preset: VideoPresets.h360, height: 360, frameRate: 24 },
+      hd:  { label: '720p', preset: VideoPresets.h720, height: 720, frameRate: 30 },
+      fhd: { label: '1080p', preset: VideoPresets.h1080, height: 1080, frameRate: 30 },
+    };
+    const dot = document.getElementById('dot'), resPill = document.getElementById('resPill'), actualRes = document.getElementById('actualRes');
+    const timerEl = document.getElementById('timer'), togglePanel = document.getElementById('togglePanel'), connectCard = document.getElementById('connectCard');
+    const toast = document.getElementById('toast'), grid = document.getElementById('grid'), wsInput = document.getElementById('wsUrl'), tokenInput = document.getElementById('token');
+    const joinBtn = document.getElementById('joinBtn'), camBtn = document.getElementById('camBtn'), micBtn = document.getElementById('micBtn');
+    const sideMenuBtn = document.getElementById('sideMenuBtn'), backdrop = document.getElementById('backdrop'), drawer = document.getElementById('drawer'), closeDrawer = document.getElementById('closeDrawer');
+    const themeSelect = document.getElementById('themeSelect'), qualitySelect = document.getElementById('qualitySelect'), nsToggle = document.getElementById('nsToggle');
+
+    const snowCanvas = document.getElementById('snowCanvas'), sctx = snowCanvas.getContext('2d');
+    let flakes = [], snowRaf = null;
+    const resizeSnow = () => { snowCanvas.width = innerWidth; snowCanvas.height = innerHeight; };
+    const initFlakes = () => { flakes = Array.from({ length: 36 }, () => ({ x: Math.random()*snowCanvas.width, y: Math.random()*snowCanvas.height, r: 1.2+Math.random()*2.2, vy: 0.6+Math.random()*1.3, vx: -0.3+Math.random()*0.6 })); };
+    const drawSnow = () => {
+      sctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+      sctx.fillStyle = 'rgba(240,249,255,.75)';
+      for (const f of flakes) { f.y += f.vy; f.x += f.vx; if (f.y > snowCanvas.height) f.y = -6; sctx.beginPath(); sctx.arc(f.x, f.y, f.r, 0, Math.PI*2); sctx.fill(); }
+      snowRaf = requestAnimationFrame(drawSnow);
+    };
+    const applyTheme = (t) => {
+      const v = ['dark','light','xmas'].includes(t) ? t : 'dark';
+      document.documentElement.dataset.theme = v; themeSelect.value = v; localStorage.setItem('pingdrop_theme', v);
+      if (v === 'xmas') { resizeSnow(); if (!flakes.length) initFlakes(); if (!snowRaf) drawSnow(); }
+      else if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = null; sctx.clearRect(0,0,snowCanvas.width,snowCanvas.height); }
+    };
+    wsInput.value = localStorage.getItem('pingdrop_ws') || '';
+    wsInput.addEventListener('input', () => localStorage.setItem('pingdrop_ws', wsInput.value.trim()));
+    if (QUALITY_MAP[localStorage.getItem('pingdrop_q')]) qualitySelect.value = localStorage.getItem('pingdrop_q');
+    if (localStorage.getItem('pingdrop_ns') !== null) nsToggle.checked = localStorage.getItem('pingdrop_ns') === '1';
+    applyTheme(localStorage.getItem('pingdrop_theme') || 'xmas');
+    themeSelect.onchange = () => applyTheme(themeSelect.value);
+    const openDrawer = (o) => { drawer.classList.toggle('open', o); backdrop.classList.toggle('open', o); };
+    sideMenuBtn.onclick = () => openDrawer(true); closeDrawer.onclick = backdrop.onclick = () => openDrawer(false);
+    togglePanel.onclick = () => connectCard.classList.toggle('collapsed');
+    const showError = (m) => { toast.textContent = m; toast.classList.toggle('show', Boolean(m)); };
+    const currentQuality = () => QUALITY_MAP[qualitySelect.value] || QUALITY_MAP.hd;
+    resPill.textContent = currentQuality().label;
+
+    let room = null, sec = 0, iv = null, camOn = true, micOn = true;
+    const updateActual = (track) => {
+      const s = track?.mediaStreamTrack?.getSettings?.();
+      if (s?.width && s?.height) { actualRes.textContent = `Факт: ${s.width}×${s.height} @ ${Math.round(s.frameRate||0)}fps`; resPill.textContent = `${s.height}p`; }
+    };
+    const ensureTile = (id, label, isLocal=false) => {
+      document.getElementById('empty')?.remove();
+      let tile = grid.querySelector(`[data-tile="${id}"]`);
+      if (!tile) { tile = document.createElement('div'); tile.className = `tile${isLocal?' local':''}`; tile.dataset.tile = id; const tag = document.createElement('div'); tag.className = 'tag'; tag.textContent = label; tile.appendChild(tag); grid.appendChild(tile); }
+      else { const tag = tile.querySelector('.tag'); if (tag) tag.textContent = label; }
+      return tile;
+    };
+    const renderLocal = (track) => {
+      if (!track) return;
+      const el = track.attach(); el.muted = true; el.playsInline = true;
+      const tile = ensureTile('local', `Ты (${currentQuality().label})`, true);
+      tile.querySelectorAll('video').forEach(v => v.remove()); tile.prepend(el);
+      el.addEventListener('loadedmetadata', () => updateActual(track), { once: true }); updateActual(track);
+    };
+    const applyCameraQuality = async () => {
+      const q = currentQuality(); localStorage.setItem('pingdrop_q', qualitySelect.value); resPill.textContent = q.label;
+      if (!room || !camOn) return;
+      const pub = room.localParticipant.getTrackPublication(Track.Source.Camera);
+      if (pub?.videoTrack?.restartTrack) { await pub.videoTrack.restartTrack({ resolution: q.preset, facingMode: 'user' }); renderLocal(pub.videoTrack); }
+      else { await room.localParticipant.setCameraEnabled(false); await room.localParticipant.setCameraEnabled(true, { resolution: q.preset, facingMode: 'user' }); renderLocal(room.localParticipant.getTrackPublication(Track.Source.Camera)?.track); }
+    };
+    const applyNS = async () => {
+      const ns = nsToggle.checked; localStorage.setItem('pingdrop_ns', ns ? '1' : '0');
+      if (!room || !micOn) return;
+      const opts = { noiseSuppression: ns, echoCancellation: ns, autoGainControl: ns };
+      const pub = room.localParticipant.getTrackPublication(Track.Source.Microphone);
+      if (pub?.audioTrack?.restartTrack) await pub.audioTrack.restartTrack(opts);
+      else { await room.localParticipant.setMicrophoneEnabled(false); await room.localParticipant.setMicrophoneEnabled(true, opts); }
+    };
+    qualitySelect.onchange = () => applyCameraQuality().catch(e => showError(e.message));
+    nsToggle.onchange = () => applyNS().catch(e => showError(e.message));
+
+    const setState = (s) => {
+      dot.className = `dot ${s}`; const live = s === 'live';
+      joinBtn.textContent = live ? 'Выйти' : 'Войти'; joinBtn.className = `btn ${live ? 'leave' : 'join'}`;
+      camBtn.disabled = micBtn.disabled = !live; joinBtn.disabled = s === 'busy';
+      if (live) connectCard.classList.add('collapsed');
+    };
+    joinBtn.onclick = async () => {
+      showError('');
+      if (room) { await room.disconnect(); room = null; clearInterval(iv); sec = 0; timerEl.textContent = '00:00'; grid.innerHTML = '<div id="empty" class="empty"><div>Комната не активна</div></div>'; setState(''); return; }
+      const url = wsInput.value.trim(), token = tokenInput.value.trim();
+      if (!url || !token) return showError('Нужны wss:// URL и JWT-токен.');
+      setState('busy');
+      try {
+        const q = currentQuality(), ns = nsToggle.checked;
+        room = new Room({ publishDefaults: { videoEncoding: { maxBitrate: q.height>=1080?2500000:q.height>=720?1400000:450000, maxFramerate: q.frameRate } } });
+        room.on(RoomEvent.TrackSubscribed, (track, _p, participant) => {
+          const el = track.attach(); el.playsInline = true;
+          if (track.kind === Track.Kind.Video) { const t = ensureTile(participant.sid, participant.identity || 'Участник'); t.querySelectorAll('video').forEach(v => v.remove()); t.prepend(el); }
+          else grid.appendChild(el);
+        });
+        room.on(RoomEvent.TrackUnsubscribed, (track, _p, participant) => { track.detach().forEach(el => el.remove()); if (track.kind === Track.Kind.Video) grid.querySelector(`[data-tile="${participant.sid}"]`)?.remove(); });
+        await room.connect(url, token);
+        await room.localParticipant.setCameraEnabled(true, { resolution: q.preset, facingMode: 'user' });
+        await room.localParticipant.setMicrophoneEnabled(true, { noiseSuppression: ns, echoCancellation: ns, autoGainControl: ns });
+        renderLocal(room.localParticipant.getTrackPublication(Track.Source.Camera)?.track);
+        iv = setInterval(() => { sec++; timerEl.textContent = String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'); }, 1000);
+        setState('live');
+      } catch (e) { room = null; setState(''); showError(e?.message || 'Ошибка подключения'); }
+    };
+    camBtn.onclick = async () => { if (!room) return; camOn = !camOn; const q = currentQuality(); await room.localParticipant.setCameraEnabled(camOn, camOn ? { resolution: q.preset, facingMode: 'user' } : undefined); camBtn.classList.toggle('off', !camOn); if (camOn) renderLocal(room.localParticipant.getTrackPublication(Track.Source.Camera)?.track); };
+    micBtn.onclick = async () => { if (!room) return; micOn = !micOn; const ns = nsToggle.checked; await room.localParticipant.setMicrophoneEnabled(micOn, micOn ? { noiseSuppression: ns, echoCancellation: ns, autoGainControl: ns } : undefined); micBtn.classList.toggle('off', !micOn); };
+  </script>
+</body>
+</html>

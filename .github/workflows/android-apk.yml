@@ -1,0 +1,31 @@
+name: Build PingDrop APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm install
+      - run: |
+          [ ! -f capacitor.config.json ] && npx cap init PingDrop com.yosav.pingdrop --web-dir=www
+          [ ! -d android ] && npx cap add android
+          npx cap sync android
+      - run: |
+          python3 - <<'PY'
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          perms = ["android.permission.CAMERA","android.permission.RECORD_AUDIO","android.permission.INTERNET","android.permission.MODIFY_AUDIO_SETTINGS","android.permission.WAKE_LOCK"]
+          tags = "\n".join(f'    <uses-permission android:name="{x}" />' for x in perms if x not in s)
+          if tags: open(p, "w", encoding="utf-8").write(s.replace("<application", tags + "\n    <application", 1))
+          PY
+      - working-directory: android
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: pingdrop-debug-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
